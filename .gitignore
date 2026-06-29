@@ -5,6 +5,7 @@ shipper.out
 
 # Secrets / local env
 .env
+.demo-secrets.env
 *.key
 .elastic-demo-key
 
