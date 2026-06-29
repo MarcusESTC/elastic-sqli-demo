@@ -1,0 +1,28 @@
+{
+  "rule_id": "sqli-demo-login-attempt",
+  "name": "SQL Injection Attempt - Demo Login App",
+  "description": "Detects SQL injection signatures (authentication bypass and UNION-based data extraction) in the elastic-sqli-demo app access log. Case-normalized substring match against the raw submitted username and generated SQL string, so legitimate logins do not alert.",
+  "type": "esql",
+  "language": "esql",
+  "query": "FROM logs-sqli_demo.access-* METADATA _id, _index, _version | EVAL low = TO_LOWER(sqli.raw) | WHERE low LIKE \"*union select*\" OR low LIKE \"*' or '1'='1*\" OR low LIKE \"*admin' --*\" OR low LIKE \"*' or 1=1*\" OR low LIKE \"*' or ''='*\" | KEEP @timestamp, source.ip, event.action, sqli.raw, message",
+  "enabled": true,
+  "interval": "1m",
+  "from": "now-3660s",
+  "to": "now",
+  "risk_score": 73,
+  "severity": "high",
+  "max_signals": 100,
+  "author": ["Marcus Rodrigues"],
+  "tags": ["Demo", "SQL Injection", "Web", "Initial Access"],
+  "false_positives": ["Authorized penetration testing or security scanners targeting the demo app."],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": { "id": "TA0001", "name": "Initial Access", "reference": "https://attack.mitre.org/tactics/TA0001/" },
+      "technique": [
+        { "id": "T1190", "name": "Exploit Public-Facing Application", "reference": "https://attack.mitre.org/techniques/T1190/" }
+      ]
+    }
+  ],
+  "note": "## Triage\n1. Inspect `sqli.raw` for the injected payload.\n2. Note `source.ip` and check for an adjacent `event.action: login_success` from the same IP/time — that means the bypass worked.\n3. Demo: the payload matches what was typed into the elastic-sqli-demo login form."
+}

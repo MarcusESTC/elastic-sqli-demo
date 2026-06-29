@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detecting SQL Injection with Elastic Security</title>
+<style>
+  :root{
+    --ink:#16191c; --panel:#1c2128; --panel2:#21262d; --line:#30363d;
+    --muted:#9aa4af; --text:#e6edf3;
+    --teal:#00BFB3; --blue:#1BA9F5; --pink:#F04E98; --yellow:#FEC514; --green:#7DDC1F;
+    --mono:"SF Mono",Consolas,Monaco,"Roboto Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(1200px 700px at 70% -10%,#243244 0%,var(--ink) 55%);
+    color:var(--text);font-family:var(--sans);overflow:hidden;
+  }
+  .deck{height:100vh;width:100vw;position:relative}
+  .slide{
+    position:absolute;inset:0;display:none;flex-direction:column;
+    padding:6vh 8vw 9vh;animation:fade .35s ease;
+  }
+  .slide.active{display:flex}
+  @keyframes fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+  h1{font-size:clamp(28px,4.4vw,58px);line-height:1.05;margin:0 0 14px;letter-spacing:-.5px}
+  h2{font-size:clamp(22px,2.9vw,38px);margin:0 0 22px;letter-spacing:-.4px}
+  h2 .bar{color:var(--teal);margin-right:14px}
+  p,li{font-size:clamp(15px,1.5vw,21px);line-height:1.55;color:var(--text)}
+  .muted{color:var(--muted)}
+  .kicker{color:var(--teal);font-weight:700;text-transform:uppercase;letter-spacing:2.5px;font-size:13px;margin-bottom:18px}
+  .grid{display:grid;gap:18px}
+  .cols-2{grid-template-columns:1fr 1fr}
+  .cols-3{grid-template-columns:1fr 1fr 1fr}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+  .card h3{margin:0 0 10px;font-size:19px;color:var(--blue)}
+  .card.pink h3{color:var(--pink)} .card.teal h3{color:var(--teal)} .card.yellow h3{color:var(--yellow)}
+  code,pre{font-family:var(--mono)}
+  pre{background:#0d1117;border:1px solid var(--line);border-radius:12px;padding:20px 22px;
+      overflow:auto;font-size:clamp(12px,1.25vw,16px);line-height:1.6;margin:0}
+  .tok-key{color:var(--pink)} .tok-str{color:var(--green)} .tok-fn{color:var(--blue)}
+  .tok-com{color:#6e7781} .tok-warn{color:var(--yellow)}
+  table{border-collapse:collapse;width:100%;font-size:clamp(14px,1.5vw,20px)}
+  td,th{border-bottom:1px solid var(--line);padding:12px 14px;text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:13px;text-transform:uppercase;letter-spacing:1px}
+  .pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid}
+  .pill.high{color:var(--pink);border-color:var(--pink);background:rgba(240,78,152,.1)}
+  .pill.ok{color:var(--green);border-color:var(--green);background:rgba(125,220,31,.1)}
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;margin-top:10px}
+  .node{flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        padding:16px 14px;text-align:center;position:relative}
+  .node .ic{font-size:26px;display:block;margin-bottom:8px}
+  .node b{display:block;font-size:15px;margin-bottom:4px}
+  .node small{color:var(--muted);font-size:12px;line-height:1.3;display:block}
+  .arrow{display:flex;align-items:center;color:var(--teal);font-size:24px;padding:0 6px}
+  .big{font-size:clamp(40px,7vw,96px);font-weight:800;letter-spacing:-2px;line-height:1}
+  .accent{color:var(--teal)} .accentp{color:var(--pink)} .accenty{color:var(--yellow)}
+  ul.clean{list-style:none;padding:0;margin:0}
+  ul.clean li{padding:9px 0 9px 30px;position:relative}
+  ul.clean li::before{content:"▸";color:var(--teal);position:absolute;left:4px;top:9px}
+  .footer{position:absolute;left:8vw;right:8vw;bottom:3.2vh;display:flex;justify-content:space-between;
+          align-items:center;color:var(--muted);font-size:13px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--text);letter-spacing:.3px}
+  .logo .dot{width:13px;height:13px;border-radius:50%;
+    background:conic-gradient(var(--yellow),var(--teal),var(--blue),var(--pink),var(--yellow))}
+  .progress{position:fixed;top:0;left:0;height:3px;background:linear-gradient(90deg,var(--teal),var(--blue));z-index:10;transition:width .3s}
+  .dots{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:10}
+  .dots i{width:8px;height:8px;border-radius:50%;background:#39424d;cursor:pointer;transition:.2s}
+  .dots i.on{background:var(--teal);transform:scale(1.3)}
+  .nav{position:fixed;bottom:10px;right:18px;display:flex;gap:8px;z-index:10}
+  .nav button{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    width:38px;height:38px;border-radius:10px;font-size:18px;cursor:pointer}
+  .nav button:hover{border-color:var(--teal);color:var(--teal)}
+  .lead{font-size:clamp(18px,2vw,26px);max-width:60ch}
+  .tag{font:700 12px var(--mono);color:var(--yellow);letter-spacing:1px}
+  .note-box{border-left:4px solid var(--yellow);background:rgba(254,197,20,.08);padding:16px 20px;border-radius:0 12px 12px 0}
+  .center{display:flex;flex-direction:column;justify-content:center;height:100%}
+</style>
+</head>
+<body>
+<div class="progress" id="prog"></div>
+<div class="deck" id="deck">
+
+  <!-- 1 TITLE -->
+  <section class="slide active">
+    <div class="center">
+      <div class="kicker">Elastic Security · Live Demo</div>
+      <h1>Catching SQL Injection<br>in Real Time</h1>
+      <p class="lead muted">From a vulnerable login form to a high-severity alert in the SOC —
+        end to end with Elastic Agent, ingest pipelines, and an ES|QL detection rule.</p>
+      <p style="margin-top:26px"><span class="tag">PRESENTER</span> &nbsp;Marcus Rodrigues — Solutions Architect, Elastic</p>
+    </div>
+  </section>
+
+  <!-- 2 SCENARIO -->
+  <section class="slide">
+    <div class="kicker">The Scenario</div>
+    <h2><span class="bar">/</span>An attacker probes a public login page</h2>
+    <div class="grid cols-3">
+      <div class="card pink"><h3>The target</h3><p>A web app with a classic mistake: user input concatenated straight into a SQL query.</p></div>
+      <div class="card yellow"><h3>The attack</h3><p>An <b>authentication bypass</b> — log in as admin without ever knowing the password.</p></div>
+      <div class="card teal"><h3>The defense</h3><p>Elastic ingests the app logs and a detection rule fires the moment the payload appears.</p></div>
+    </div>
+    <p class="muted" style="margin-top:26px">The goal: show how fast the gap between <i>exploit</i> and <i>detection</i> can close.</p>
+  </section>
+
+  <!-- 3 THE VULNERABILITY -->
+  <section class="slide">
+    <div class="kicker">Root Cause</div>
+    <h2><span class="bar">/</span>One line of unsafe code</h2>
+    <div class="grid cols-2" style="align-items:center">
+      <div>
+        <pre><span class="tok-com">// login.php — user input dropped straight into SQL</span>
+<span class="tok-key">$sql</span> = <span class="tok-str">"SELECT id, username, display_name</span>
+<span class="tok-str">        FROM users</span>
+<span class="tok-str">        WHERE username = '</span><span class="tok-warn">$username</span><span class="tok-str">'</span>
+<span class="tok-str">        AND   password = '</span><span class="tok-warn">$password</span><span class="tok-str">'"</span>;</pre>
+        <p class="muted" style="margin-top:16px">No parameterization, no escaping. The input <b>becomes</b> the query.</p>
+      </div>
+      <div class="card">
+        <h3>Why it breaks</h3>
+        <ul class="clean">
+          <li>Single quotes in input close the string early</li>
+          <li>The rest is interpreted as <b>SQL logic</b>, not data</li>
+          <li><code>--</code> comments out everything after it</li>
+          <li>The password check is simply skipped</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 THE PAYLOAD -->
+  <section class="slide">
+    <div class="kicker">The Exploit</div>
+    <h2><span class="bar">/</span>What the attacker types</h2>
+    <table>
+      <tr><th>Field</th><th>Input</th><th>Effect</th></tr>
+      <tr><td>Username</td><td><code class="accentp">admin' --</code></td><td>Selects the admin row, comments out the password</td></tr>
+      <tr><td>Password</td><td><code>anything</code></td><td>Never evaluated</td></tr>
+    </table>
+    <p class="muted" style="margin:24px 0 8px">The query the database actually runs:</p>
+    <pre>SELECT id, username, display_name FROM users
+WHERE username = <span class="tok-warn">'admin'</span> <span class="tok-com">-- ' AND password = 'anything'</span></pre>
+    <p style="margin-top:18px">Result: <span class="pill high">Authenticated as Demo Administrator</span> &nbsp;— no credentials required.</p>
+  </section>
+
+  <!-- 5 ARCHITECTURE -->
+  <section class="slide">
+    <div class="kicker">Detection Architecture</div>
+    <h2><span class="bar">/</span>From log line to alert — automatically</h2>
+    <div class="flow">
+      <div class="node"><span class="ic">🕸️</span><b>Vulnerable App</b><small>writes attempt to access.log</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><span class="ic">📡</span><b>Elastic Agent</b><small>Custom Logs integration tails the file</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><span class="ic">⚙️</span><b>Ingest Pipeline</b><small>logs@custom enriches → sqli.raw keyword</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><span class="ic">🔎</span><b>ES|QL Rule</b><small>runs every 60s, matches signatures</small></div>
+      <div class="arrow">→</div>
+      <div class="node"><span class="ic">🚨</span><b>Alert</b><small>High severity in Security</small></div>
+    </div>
+    <div class="grid cols-3" style="margin-top:30px">
+      <div class="card teal"><h3>No code changes</h3><p>The app is untouched — detection lives entirely in the platform.</p></div>
+      <div class="card"><h3>Native shipping</h3><p>Elastic Agent already on the host forwards the log automatically.</p></div>
+      <div class="card"><h3>~60 second TTD</h3><p>Time-to-detect from attack to triage-ready alert.</p></div>
+    </div>
+  </section>
+
+  <!-- 6 THE RULE -->
+  <section class="slide">
+    <div class="kicker">The Detection</div>
+    <h2><span class="bar">/</span>An ES|QL rule that means business</h2>
+    <pre><span class="tok-fn">FROM</span> logs-sqli_demo.access-* <span class="tok-com">METADATA _id, _index, _version</span>
+<span class="tok-fn">| EVAL</span> low = <span class="tok-fn">TO_LOWER</span>(sqli.raw)
+<span class="tok-fn">| WHERE</span> low <span class="tok-fn">LIKE</span> <span class="tok-str">"*union select*"</span>   <span class="tok-fn">OR</span> low <span class="tok-fn">LIKE</span> <span class="tok-str">"*' or '1'='1*"</span>
+       <span class="tok-fn">OR</span> low <span class="tok-fn">LIKE</span> <span class="tok-str">"*admin' --*"</span>     <span class="tok-fn">OR</span> low <span class="tok-fn">LIKE</span> <span class="tok-str">"*' or 1=1*"</span>
+<span class="tok-fn">| KEEP</span> @timestamp, source.ip, event.action, sqli.raw, message</pre>
+    <div class="grid cols-2" style="margin-top:24px">
+      <div class="card"><h3>Precise by design</h3><p>Matches on a <b>keyword</b> copy of the raw line, so SQL punctuation survives — legitimate logins never fire.</p></div>
+      <div class="card pink"><h3 style="color:var(--pink)">Mapped to MITRE</h3><p>Tactic <b>TA0001 Initial Access</b> → Technique <b>T1190 Exploit Public-Facing Application</b>.</p></div>
+    </div>
+  </section>
+
+  <!-- 7 WHAT THE SOC SEES -->
+  <section class="slide">
+    <div class="kicker">In the SOC</div>
+    <h2><span class="bar">/</span>What the analyst gets</h2>
+    <div class="grid cols-2">
+      <div class="card">
+        <h3>The alert</h3>
+        <p><span class="pill high">HIGH · Risk 73</span></p>
+        <p style="margin-top:14px"><b>SQL Injection Attempt – Demo Login App</b></p>
+        <p class="muted">Fires within ~60s, includes the exact payload and source IP.</p>
+      </div>
+      <div class="card teal">
+        <h3>Triage in three steps</h3>
+        <ul class="clean">
+          <li>Inspect <code>sqli.raw</code> for the injected payload</li>
+          <li>Pivot on <code>source.ip</code> for related activity</li>
+          <li>Check for a nearby <code>login_success</code> — did the bypass work?</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:24px">From here: open a case, add an exception, or tune the rule — all in one console.</p>
+  </section>
+
+  <!-- 8 FRAMING NOTE -->
+  <section class="slide">
+    <div class="kicker">Important Framing</div>
+    <h2><span class="bar">/</span>This is SIEM detection, not endpoint blocking</h2>
+    <div class="note-box">
+      <p style="margin:0"><b>Elastic Defend (endpoint)</b> watches processes, files and network on the host.
+      A SQL injection payload is <b>application-layer</b> — Defend sees the app running, but not the malicious SQL inside the request.</p>
+    </div>
+    <div class="grid cols-2" style="margin-top:24px">
+      <div class="card"><h3>Where detection comes from</h3><p>Ingesting the application / web logs and matching the signature with a detection rule — the SIEM layer.</p></div>
+      <div class="card yellow"><h3>The bigger story</h3><p>One platform spans <b>endpoint, network, and log analytics</b> — defense in depth, correlated in a single place.</p></div>
+    </div>
+  </section>
+
+  <!-- 9 LIVE DEMO -->
+  <section class="slide">
+    <div class="kicker">Let's See It Live</div>
+    <h2><span class="bar">/</span>Run book</h2>
+    <div class="grid cols-3">
+      <div class="card"><h3>1 · Start the app</h3><pre style="font-size:14px">php -S 127.0.0.1:8080</pre><p class="muted">Elastic Agent is already tailing its log.</p></div>
+      <div class="card pink"><h3>2 · Attack</h3><p>Open the login page and submit:</p>
+        <p><code>Username: </code><code class="accentp">admin' --</code><br><code>Password: </code><code>demo</code></p></div>
+      <div class="card teal"><h3>3 · Detect</h3><p>Open <b>Security → Alerts</b>, filter tag <code>SQL Injection</code>.</p>
+        <p><span class="pill ok">High alert in ~60s</span></p></div>
+    </div>
+    <p class="muted" style="margin-top:28px">No scripts, no manual steps — the platform does the shipping, enrichment, and detection.</p>
+  </section>
+
+  <!-- 10 TAKEAWAYS -->
+  <section class="slide">
+    <div class="center">
+      <div class="kicker">Why Elastic</div>
+      <h2 style="margin-bottom:30px"><span class="bar">/</span>What this demo proves</h2>
+      <div class="grid cols-2">
+        <div class="card teal"><h3>Fast to value</h3><p>Existing Agent, a few minutes of config, and you're detecting a real attack class.</p></div>
+        <div class="card"><h3>Open & flexible</h3><p>ES|QL detections, custom enrichment, any log source — no black boxes.</p></div>
+        <div class="card pink"><h3>One platform</h3><p>Endpoint, SIEM, and search analytics share the same data and console.</p></div>
+        <div class="card yellow"><h3>Analyst-ready</h3><p>Alerts arrive with context, MITRE mapping, and a clear triage path.</p></div>
+      </div>
+      <p class="big" style="margin-top:36px">Attack to alert: <span class="accent">~60s</span></p>
+    </div>
+  </section>
+
+  <!-- 11 THANKS -->
+  <section class="slide">
+    <div class="center">
+      <h1>Questions?</h1>
+      <p class="lead muted">Happy to dive into the rule logic, the ingest pipeline, or wiring this to your own web stack.</p>
+      <p style="margin-top:30px"><span class="tag">CONTACT</span> &nbsp;Marcus Rodrigues · Elastic Solutions Architect</p>
+    </div>
+  </section>
+
+</div>
+
+<div class="dots" id="dots"></div>
+<div class="nav"><button id="prev">‹</button><button id="next">›</button></div>
+<div class="footer">
+  <div class="logo"><span class="dot"></span> elastic</div>
+  <div>SQL Injection Detection · Customer Demo</div>
+</div>
+
+<script>
+  const slides=[...document.querySelectorAll('.slide')];
+  const dots=document.getElementById('dots');
+  const prog=document.getElementById('prog');
+  let i=0;
+  slides.forEach((_,n)=>{const d=document.createElement('i');d.onclick=()=>go(n);dots.appendChild(d)});
+  const dotEls=[...dots.children];
+  function go(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+    dotEls.forEach((d,k)=>d.classList.toggle('on',k===i));
+    prog.style.width=((i)/(slides.length-1)*100)+'%';
+  }
+  document.getElementById('next').onclick=()=>go(i+1);
+  document.getElementById('prev').onclick=()=>go(i-1);
+  document.addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' '].includes(e.key)){go(i+1);e.preventDefault();}
+    if(['ArrowLeft','PageUp'].includes(e.key)){go(i-1);e.preventDefault();}
+    if(e.key==='Home')go(0); if(e.key==='End')go(slides.length-1);
+    if(e.key==='f'||e.key==='F'){document.documentElement.requestFullscreen?.();}
+  });
+  go(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "_comment": "Fleet Custom Logs integration (package 'log') in SIMPLIFIED policy format. Create against POST /api/fleet/package_policies?format=simplified. NOTE: the verbose package-policy format fails on serverless Kibana 9.x with 'Stream template not found' for input packages — use the simplified format. Replace __AGENT_POLICY_ID__ with the target agent policy id and __ACCESS_LOG_PATH__ with the absolute path to access.log on the host running the Agent.",
+  "name": "sqli-demo-access-log",
+  "namespace": "default",
+  "description": "Native Agent shipping of elastic-sqli-demo access.log",
+  "policy_id": "__AGENT_POLICY_ID__",
+  "package": { "name": "log", "version": "2.4.4" },
+  "inputs": {
+    "logs-logfile": {
+      "enabled": true,
+      "streams": {
+        "log.logs": {
+          "enabled": true,
+          "vars": {
+            "paths": ["__ACCESS_LOG_PATH__"],
+            "data_stream.dataset": "sqli_demo.access",
+            "ignore_older": "72h"
+          }
+        }
+      }
+    }
+  }
+}

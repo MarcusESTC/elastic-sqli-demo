@@ -1,0 +1,14 @@
+{
+  "description": "logs@custom hook (called automatically by the managed logs@default-pipeline for every logs-* data stream). For the SQLi demo it copies the raw log line into the keyword field sqli.raw so the ES|QL detection can do exact, punctuation-preserving substring matching. Guarded by an `if` condition so ONLY the sqli_demo.access dataset is touched — no other data stream is affected.",
+  "processors": [
+    {
+      "set": {
+        "if": "ctx?.data_stream?.dataset == \"sqli_demo.access\"",
+        "field": "sqli.raw",
+        "copy_from": "message",
+        "ignore_empty_value": true,
+        "ignore_failure": true
+      }
+    }
+  ]
+}

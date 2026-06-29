@@ -1,0 +1,17 @@
+# Runtime artifacts (created on first use)
+access.log
+demo.db
+shipper.out
+
+# Secrets / local env
+.env
+*.key
+.elastic-demo-key
+
+# Raw API exports (machine/account-specific)
+elastic/exports/
+
+# OS / editor
+.DS_Store
+*.swp
+__pycache__/
